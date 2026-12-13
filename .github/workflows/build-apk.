@@ -1,0 +1,47 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Unzip the web app
+        run: |
+          mkdir -p unzipped www
+          unzip -o wasiyati.zip -d unzipped
+          INDEX=$(find unzipped -name index.html -not -path '*/__MACOSX/*' | head -n 1)
+          test -n "$INDEX" || { echo "index.html not found in zip"; exit 1; }
+          cp -r "$(dirname "$INDEX")"/. www/
+      - name: Create Android project
+        run: |
+          npm init -y
+          npm install @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+          echo '{"appId":"com.wasiyati.app","appName":"وصيتي","webDir":"www"}' > capacitor.config.json
+          npx cap add android
+      - name: Icon and privacy
+        run: |
+          RES=android/app/src/main/res
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          mkdir -p $RES/drawable
+          cp www/icon-512.png $RES/drawable/app_icon.png
+          sed -i 's#@mipmap/ic_launcher_round#@drawable/app_icon#; s#@mipmap/ic_launcher"#@drawable/app_icon"#' $MANIFEST
+          sed -i 's#android:allowBackup="true"#android:allowBackup="false"#' $MANIFEST
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wasiyati-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
